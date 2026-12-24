@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>المُنّعَم للمدارس — لوحة إصدار المدارس والأكواد</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,'Segoe UI',Tahoma,sans-serif;background:#eef9fc;color:#12333d}
+header{background:linear-gradient(135deg,#04bddc,#0284a8);color:#fff;padding:22px 18px}
+header h1{margin:0;font-size:24px}header p{margin:6px 0 0;opacity:.92}
+main{max-width:920px;margin:0 auto;padding:18px}
+.card{background:#fff;border:1px solid #cfeef6;border-radius:18px;padding:18px;margin:0 0 16px;box-shadow:0 4px 18px rgba(2,132,168,.08)}
+label{display:block;font-weight:700;margin:12px 0 6px}input{width:100%;padding:13px;border:1.5px solid #bfe6f0;border-radius:12px;font-size:16px}
+button{border:0;border-radius:12px;padding:12px 18px;font-size:16px;font-weight:800;cursor:pointer;background:#04bddc;color:#fff}
+button.ghost{background:#e6f7fc;color:#02708f}button.danger{background:#fdecec;color:#b3261e}button.small{padding:8px 12px;font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.grow{flex:1}
+.school{display:flex;gap:12px;flex-wrap:wrap;align-items:center;border:1px solid #e0f2f8;border-radius:14px;padding:14px;margin-top:12px}
+.badge{display:inline-block;padding:3px 10px;border-radius:99px;font-size:13px;font-weight:800}
+.on{background:#e3f7e8;color:#137333}.off{background:#fdecec;color:#b3261e}.demo{background:#fff4d6;color:#8a6100}
+code{direction:ltr;unicode-bidi:embed;background:#eef9fc;padding:2px 8px;border-radius:8px;font-size:15px}
+.msg{white-space:pre-wrap;background:#f2fbfe;border:1px dashed #7fd4ea;border-radius:12px;padding:12px;margin-top:12px}
+.hidden{display:none}.muted{color:#5b7a86}
+</style></head><body>
+<header><h1>المُنّعَم للمدارس</h1><p>لوحة إصدار المدارس والأكواد — خاصة بالمالكة وحدها</p></header>
+<main>
+<section id="loginCard" class="card">
+ <h2>دخول المالكة</h2>
+ <label>كلمة المرور</label><input id="password" type="password" autocomplete="current-password">
+ <div class="row" style="margin-top:14px"><button id="loginBtn">دخول</button>
+ <button id="setupToggle" class="ghost">أول مرة؟ إعداد كلمة المرور</button></div>
+ <div id="setupBox" class="hidden">
+  <label>رمز الإعداد لمرة واحدة</label><input id="setupToken" dir="ltr">
+  <label>كلمة مرور جديدة (10 أحرف على الأقل)</label><input id="setupPassword" type="password" autocomplete="new-password">
+  <div style="margin-top:14px"><button id="setupBtn">تعيين كلمة المرور</button></div>
+ </div>
+ <div id="loginMsg" class="msg hidden"></div>
+</section>
+
+<section id="panel" class="hidden">
+ <div class="card"><div class="row"><h2 class="grow" style="margin:0">إضافة مدرسة</h2>
+ <button id="logoutBtn" class="ghost small">خروج</button></div>
+ <label>اسم المدرسة</label><input id="schoolName" placeholder="مثال: مدرسة النور الأهلية">
+ <label>المدينة</label><input id="schoolCity" placeholder="مثال: الخمس">
+ <div style="margin-top:14px"><button id="createBtn">إضافة مدرسة وإصدار أكوادها</button></div>
+ <div id="createdBox" class="msg hidden"></div></div>
+
+ <div class="card"><h2 style="margin-top:0">المدارس المسجلة</h2>
+ <div id="schools"></div><div id="panelMsg" class="msg hidden"></div></div>
+</section>
+</main>
+<script>
+const SUPABASE_URL='https://mpywrwxnyyfihtcxtavd.supabase.co';
+const SUPABASE_KEY='sb_publishable_Idz7itSpyDzniRFcSoTf1w_nzfjkSUM';
+const PREVIEW=new URLSearchParams(location.search).has('preview');
+let token=sessionStorage.getItem('ownerToken')||'';
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+async function rpc(name,args){
+ if(PREVIEW)return previewRpc(name,args);
+ const r=await fetch(SUPABASE_URL+'/rest/v1/rpc/'+name,{method:'POST',
+  headers:{apikey:SUPABASE_KEY,Authorization:'Bearer '+SUPABASE_KEY,'Content-Type':'application/json'},
+  body:JSON.stringify(args)});
+ if(!r.ok)throw new Error('تعذر الاتصال ('+r.status+')');
+ return r.json();
+}
+let demo=[
+ {id:'d1',name:'مدرسة النور الأهلية — الخمس (تجريبية)',city:'الخمس',code:'SCH-1042',public_code:'NOOR-1042',active:true,is_demo:true,staff_count:5,director_username:'director'},
+ {id:'d2',name:'مدرسة الأمل الخاصة (معاينة)',city:'طرابلس',code:'SCH-482913',public_code:'SCH-731204',active:true,is_demo:false,staff_count:1,director_username:'director.482913'},
+ {id:'d3',name:'مدرسة المستقبل (معاينة موقوفة)',city:'مصراتة',code:'SCH-615830',public_code:'SCH-906351',active:false,is_demo:false,staff_count:12,director_username:'director.615830'}];
+async function previewRpc(name,args){
+ await new Promise(r=>setTimeout(r,150));
+ if(name==='school_owner_login'||name==='school_owner_setup')return{ok:true,token:'preview'};
+ if(name==='school_owner_list')return{ok:true,schools:demo};
+ if(name==='school_owner_create_school'){
+  const s={id:'d'+Date.now(),name:args.p_name,city:args.p_city,code:'SCH-739204',public_code:'SCH-284719',active:true,is_demo:false,staff_count:1,director_username:'director.739204'};
+  demo=[s,...demo];return{ok:true,school:{...s,director_code:'739204'}};}
+ if(name==='school_owner_set_active'){demo=demo.map(s=>s.id===args.p_school_id?{...s,active:args.p_active}:s);return{ok:true,active:args.p_active};}
+ if(name==='school_owner_regenerate_public_code'){demo=demo.map(s=>s.id===args.p_school_id?{...s,public_code:'SCH-157642'}:s);return{ok:true,public_code:'SCH-157642'};}
+ if(name==='school_owner_regenerate_director_code')return{ok:true,director_username:'director.739204',director_code:'482913'};
+ return{ok:true};
+}
+function showMsg(id,text){const e=$(id);e.textContent=text;e.classList.remove('hidden');}
+async function copyText(text,btn){try{await navigator.clipboard.writeText(text);btn.textContent='نُسخ ✓';setTimeout(()=>btn.textContent='نسخ',1500);}catch(e){prompt('انسخي النص:',text);}}
+function issuedText(s){return 'أهلاً بكم في منظومة المُنّعَم للمدارس\nالمدرسة: '+s.name+(s.city?' — '+s.city:'')+
+ '\n\nدخول إدارة المدرسة:\nاسم الدخول: '+s.director_username+'\nرمز الدخول: '+s.director_code+
+ '\n\nكود الطلاب العام (يوزَّع على الطلاب للدخول بكود المدرسة): '+s.public_code;}
+async function loadSchools(){
+ const res=await rpc('school_owner_list',{p_token:token});
+ if(!res.ok){logout();showMsg('loginMsg','انتهت الجلسة، ادخلي من جديد.');return;}
+ $('schools').innerHTML=res.schools.length?res.schools.map(s=>
+  '<div class="school"><div class="grow"><b>'+esc(s.name)+'</b> '+
+  '<span class="badge '+(s.active?'on':'off')+'">'+(s.active?'مفعّلة':'موقوفة')+'</span> '+
+  (s.is_demo?'<span class="badge demo">تجريبية</span>':'')+
+  '<div class="muted">'+esc(s.city||'')+' · الموظفون: '+esc(s.staff_count)+'</div>'+
+  '<div>كود الطلاب: <code>'+esc(s.public_code||'—')+'</code> · مديرها: <code>'+esc(s.director_username||'—')+'</code></div></div>'+
+  '<div class="row"><button class="ghost small" data-act="code" data-id="'+s.id+'">إعادة إصدار كود الطلاب</button>'+
+  '<button class="ghost small" data-act="director" data-id="'+s.id+'">رمز مدير جديد</button>'+
+  '<button class="'+(s.active?'danger':'')+' small" data-act="active" data-id="'+s.id+'" data-v="'+(!s.active)+'">'+(s.active?'إيقاف':'تفعيل')+'</button></div></div>').join('')
+  :'<p class="muted">لا مدارس مسجلة بعد.</p>';
+ document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>schoolAction(b));
+}
+async function schoolAction(b){
+ const id=b.dataset.id;let res;
+ if(b.dataset.act==='active')res=await rpc('school_owner_set_active',{p_token:token,p_school_id:id,p_active:b.dataset.v==='true'});
+ if(b.dataset.act==='code'){res=await rpc('school_owner_regenerate_public_code',{p_token:token,p_school_id:id});
+  if(res.ok)showMsg('panelMsg','كود الطلاب الجديد: '+res.public_code+'\nالكود القديم لم يعد يعمل.');}
+ if(b.dataset.act==='director'){res=await rpc('school_owner_regenerate_director_code',{p_token:token,p_school_id:id});
+  if(res.ok)showMsg('panelMsg','اسم دخول المدير: '+res.director_username+'\nرمزه الجديد: '+res.director_code+'\nانسخيه الآن؛ لن يظهر مرة أخرى.');}
+ if(!res.ok)showMsg('panelMsg','تعذر التنفيذ: '+(res.message||res.error||''));
+ await loadSchools();
+}
+function enterPanel(){$('loginCard').classList.add('hidden');$('panel').classList.remove('hidden');loadSchools();}
+function logout(){token='';sessionStorage.removeItem('ownerToken');
+ $('panel').classList.add('hidden');$('loginCard').classList.remove('hidden');}
+$('setupToggle').onclick=()=>$('setupBox').classList.toggle('hidden');
+$('setupBtn').onclick=async()=>{try{
+ const res=await rpc('school_owner_setup',{p_token:$('setupToken').value.trim(),p_password:$('setupPassword').value});
+ showMsg('loginMsg',res.ok?'تم تعيين كلمة المرور، ادخلي بها الآن.':(res.message||'رمز الإعداد غير صالح أو منتهٍ.'));
+}catch(e){showMsg('loginMsg',e.message);}};
+$('loginBtn').onclick=async()=>{try{
+ const res=await rpc('school_owner_login',{p_password:$('password').value});
+ if(!res.ok){showMsg('loginMsg','كلمة المرور غير صحيحة.');return;}
+ token=res.token;sessionStorage.setItem('ownerToken',token);enterPanel();
+}catch(e){showMsg('loginMsg',e.message);}};
+$('logoutBtn').onclick=async()=>{try{await rpc('school_owner_logout',{p_token:token});}catch(e){}logout();};
+$('createBtn').onclick=async()=>{try{
+ const res=await rpc('school_owner_create_school',{p_token:token,p_name:$('schoolName').value,p_city:$('schoolCity').value});
+ if(!res.ok){showMsg('createdBox',res.message||'تعذر إنشاء المدرسة.');return;}
+ const text=issuedText(res.school),box=$('createdBox');
+ box.innerHTML='';const pre=document.createElement('div');pre.textContent=text;box.appendChild(pre);
+ const btn=document.createElement('button');btn.className='small';btn.style.marginTop='10px';btn.textContent='نسخ بيانات الإرسال';
+ btn.onclick=()=>copyText(text,btn);box.appendChild(btn);box.classList.remove('hidden');
+ $('schoolName').value='';$('schoolCity').value='';await loadSchools();
+}catch(e){showMsg('createdBox',e.message);}};
+if(PREVIEW){token='preview';enterPanel();}
+else if(token)enterPanel();
+</script></body></html>
